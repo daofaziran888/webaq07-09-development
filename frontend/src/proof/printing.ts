@@ -1,8 +1,23 @@
 import { proofHTML } from './content'
 import type { Proof } from './records'
 
+/**
+ * 公开签发只取同一卷用途为考生、已准印、且没有被后续改版替代的题目正文。
+ * 旧版甲被乙替代后，甲即使还留过准印记录也不再出现在考生件里。
+ */
 export function printableProofs(proofs: Proof[], paper: string): Proof[] {
-  return proofs.filter((proof) => proof.paper === paper && proof.audience === '考生' && proof.status === '准印')
+  // 被后续改版点名替代的，以及自己已标了 supersededBy 的，都不进入公开签发件。
+  const supersededIds = new Set(
+    proofs.filter((proof) => proof.supersededBy).map((proof) => proof.id),
+  )
+  return proofs.filter(
+    (proof) =>
+      proof.paper === paper &&
+      proof.audience === '考生' &&
+      proof.status === '准印' &&
+      !proof.supersededBy &&
+      !supersededIds.has(proof.id),
+  )
 }
 
 export function buildPrintDocument(proofs: Proof[], paper: string): string {
@@ -15,6 +30,7 @@ export function buildPrintDocument(proofs: Proof[], paper: string): string {
     const number = document.createElement('h2')
     number.textContent = `第 ${proof.number} 题`
     const body = document.createElement('div')
+    // proofHTML 会剔除内部复核块，只保留正文、段落和正常强调。
     body.innerHTML = proofHTML(proof.body)
     section.append(number, body)
     document.body.append(section)

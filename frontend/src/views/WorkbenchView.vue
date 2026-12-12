@@ -15,6 +15,8 @@
       </div>
     </header>
 
+    <p v-if="reworkHint" class="page-desc" data-testid="rework-hint">{{ reworkHint }}</p>
+
     <div class="stat-row">
       <article v-for="item in stats" :key="item.label" class="stat-card">
         <span class="stat-label">{{ item.label }}</span>
@@ -147,12 +149,15 @@ import {
   runAllComplianceChecks,
   type CrossModuleLink,
 } from '@/domain/cross-module'
+import { createReworkForProof } from '@/domain/rework'
+import { listProofs } from '@/proof/records'
 
 const props = defineProps<{ moduleKey: string }>()
 const meta = moduleMeta(props.moduleKey)
 const rows = ref<EntryRow[]>([])
 const total = ref(0)
 const errorMessage = ref('')
+const reworkHint = ref('')
 const filters = ref<Record<string, string>>({})
 const filterFields = meta.fields.slice(0, 3)
 const showCreate = ref(false)
@@ -213,6 +218,27 @@ async function runAction(action: string, row: EntryRow) {
   try {
     const result = await applyAction(meta.key, Number(row.id), action)
     if (!result.ok) throw new Error(result.message)
+    if (meta.key === 'review' && action === '提交复核') {
+      // 复核登记「需修改」后，为被退回的原校样生成绑定返工单；原审校意见保持已核准。
+      const conclusion = String(result.row?.['复核结论'] ?? '')
+      if (conclusion.includes('需修改') || conclusion.includes('退回') || conclusion.includes('不通过')) {
+        const proof =
+          listProofs().find(
+            (entry) =>
+              entry.status === '退回' &&
+              (entry.question === String(result.row?.['题目编号'] ?? '') ||
+                entry.number === String(result.row?.['题目编号'] ?? '')),
+          ) ?? listProofs().find((entry) => entry.status === '退回')
+        const bound = proof
+          ? createReworkForProof(proof.id, {
+              acceptance: '统一验收',
+              reviewer: String(result.row?.['经手审校员'] ?? '复核员'),
+              reviewId: Number(result.row?.id),
+            })
+          : { ok: false, message: '该题没有可绑定的退回校样，返工单未生成' }
+        reworkHint.value = bound.message
+      }
+    }
     await reload()
   } catch (error) {
     errorMessage.value = error instanceof Error ? error.message : '操作失败'

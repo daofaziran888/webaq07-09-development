@@ -1,5 +1,17 @@
 const PAPER_TAGS = new Set(['P', 'BR', 'EM', 'STRONG', 'OL', 'UL', 'LI'])
 
+/** 工作台内部资料：整块丢弃，不能把文字展开到公开校样里。 */
+const INTERNAL_TAGS = new Set(['SCRIPT', 'STYLE', 'IFRAME', 'OBJECT', 'EMBED', 'META', 'LINK'])
+
+function isInternal(node: Element): boolean {
+  return (
+    INTERNAL_TAGS.has(node.tagName) ||
+    node.hasAttribute('data-internal') ||
+    node.classList.contains('internal-note') ||
+    node.classList.contains('internal-review')
+  )
+}
+
 export function proofBody(source: string): DocumentFragment {
   const input = document.createElement('template')
   input.innerHTML = source
@@ -11,6 +23,7 @@ export function proofBody(source: string): DocumentFragment {
         continue
       }
       if (!(node instanceof Element)) continue
+      if (isInternal(node)) continue
       if (PAPER_TAGS.has(node.tagName)) {
         const element = document.createElement(node.tagName.toLowerCase())
         copy(node, element)
